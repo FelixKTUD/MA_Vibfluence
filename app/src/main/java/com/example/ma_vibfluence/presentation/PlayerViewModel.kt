@@ -1,7 +1,6 @@
 package com.example.ma_vibfluence.presentation
 
 import android.app.Application
-import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ma_vibfluence.presentation.data.CsvLogger
@@ -13,10 +12,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import android.os.PowerManager
-
-
-
-
 
 
 data class PlayerUiState(
@@ -44,7 +39,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private var samplerJob: kotlinx.coroutines.Job? = null
 
-    private var wakeLock: PowerManager.WakeLock? = null
 
     init {
         // Timer
@@ -67,7 +61,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val state = _uiState.value
 
         if (state.isPlaying) {
-            // STOP
+            // Stop sensort tracking
             stopTracking()
 
 
@@ -97,7 +91,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
 
         } else {
-            // START
+            // Start
             if (!state.isSessionFinished && state.session != null) {
                 lapStartMillis = System.currentTimeMillis()
                 lastLoggedSecond = -1
@@ -142,7 +136,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         samplerJob?.cancel()
         samplerJob = viewModelScope.launch {
             while (true) {
-                delay(250L)
+                delay(250L)     //alle 250millisek wird geprüft ob neue sekunde ambricht
 
                 val state = _uiState.value
                 if (!state.isPlaying) continue
@@ -150,7 +144,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
                 val elapsedSec = ((System.currentTimeMillis() - lapStartMillis) / 1000).toInt()
                 if (elapsedSec == lastLoggedSecond) continue
-                lastLoggedSecond = elapsedSec
+                lastLoggedSecond = elapsedSec       //einmal pro sekunde wird geloggt
 
                 val bpm = hrTracker.getLatestBpm()
                 val acc = motionTracker.getLatestAcc()
@@ -172,6 +166,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun stopTracking() {
+        //sensor tracking stoppen
         samplerJob?.cancel()
         samplerJob = null
 

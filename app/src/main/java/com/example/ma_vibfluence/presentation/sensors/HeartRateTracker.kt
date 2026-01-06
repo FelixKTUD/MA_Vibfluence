@@ -24,7 +24,7 @@ class HeartRateTracker(context: Context) {
             availability: Availability
         ) {
             if (availability is DataTypeAvailability) {
-                // Wenn nicht verfügbar: Wert löschen (optional)
+                // Wenn nicht verfügbar: Wert löschen
                 if (availability != DataTypeAvailability.AVAILABLE) {
                     latestBpm.set(null)
                 }
@@ -33,14 +33,14 @@ class HeartRateTracker(context: Context) {
 
         override fun onDataReceived(data: DataPointContainer) {
             val dp = data.getData(DataType.HEART_RATE_BPM).lastOrNull() ?: return
-            //latestBpm.set(dp.value.roundToInt())
+
             val bpm = dp.value.roundToInt()
             android.util.Log.d("HR", "bpm=$bpm")
             latestBpm.set(bpm)
         }
     }
 
-    suspend fun start() {
+    fun start() {
         latestBpm.set(null)
         measureClient.registerMeasureCallback(DataType.Companion.HEART_RATE_BPM, callback)
     }

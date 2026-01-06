@@ -8,9 +8,9 @@ import android.os.VibratorManager
 
 enum class PatternId { P1, P2, P3, P4, P5, P6 }
 
-/**
- * Reihenfolge der Muster pro User (Counterbalancing)
- */
+
+  //Reihenfolge der Muster pro User (Counterbalancing)
+
 val PATTERN_ORDERS: Map<Int, List<PatternId>> = mapOf(
     1 to listOf(
         PatternId.P1,
@@ -65,19 +65,19 @@ fun vibratePattern(context: Context, patternId: PatternId) {
     // Ab Android 8 (API 26): Timing + Amplitude pro Segment
     val (timings, amplitudes) = when (patternId) {
 
-        // P1: basline -> keine vibration
+        // P1: baseline -> keine vibration
         PatternId.P1 -> Pair(
             longArrayOf(0, 1000),
             intArrayOf(0, 0)
         )
 
-        // P2: langes durchgehende vibration
+        // P2: lange durchgehende vibration
         PatternId.P2 -> Pair(
             longArrayOf(0, 6150),
             intArrayOf(0, 255)
         )
 
-        // P3: kurze regelmäßige  vibration
+        // P3: kurze kontinuierliche vibration
         PatternId.P3 -> Pair(
             longArrayOf(0, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150), //6150ms
             intArrayOf(0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255)

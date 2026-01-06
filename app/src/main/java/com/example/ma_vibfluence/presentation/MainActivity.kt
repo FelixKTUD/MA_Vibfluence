@@ -88,7 +88,7 @@ fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
     if (uiState.session == null) {
         SessionSelectionScreen(
             onSelected = { session ->
-                vibrateClick(context)          // optional
+                vibrateClick(context)
                 viewModel.selectSession(session)
             }
         )
@@ -126,8 +126,8 @@ fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
             if (uiState.isSessionFinished) {
                 //nach runde 6
                 Button(onClick = {
-                    vibrateClick(context)
-                    activeVibrator.value?.cancel()
+                    vibrateClick(context)       //vibration für buttonklick
+                    activeVibrator.value?.cancel()      //vibrationsmuster stoppen
                     activeVibrator.value = null
                     viewModel.onRestartClicked()
                                  },
@@ -137,19 +137,19 @@ fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
             } else {
 
                 Button(onClick = {
-                    vibrateClick(context)
+                    vibrateClick(context)       //vibration für buttonklick
 
-                    // START-FALL
+                    // Start Button wird gedrückt
                     if (!uiState.isPlaying && uiState.session != null) {
 
                         val session = uiState.session!!
                         val lap = uiState.lap
 
                         val delayMs = when (session) {
-                            1 -> 7500L
-                            2 -> 5500L
-                            3 -> 8850L
-                            4 -> 6000L
+                            1 -> 7500L  //delay nach start bis vibrationsmuster startet für session 1
+                            2 -> 5500L  // für session 2
+                            3 -> 8850L  // für session 3
+                            4 -> 6000L  // für session 4
                             else -> 6000L
                         }
                         val pauseBetweenPatternsMs = 11000L // Pause zwischen Wiederholungen
@@ -161,7 +161,7 @@ fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
                         //vibrationsloop starten
                         vibrationJob.value?.cancel()
                         vibrationJob.value = scope.launch {
-                            delay(delayMs) // delay zwischen 3000 und 5000 millis
+                            delay(delayMs) // delay zwischen 6000 und 8850 millis
 
                             while (true) {
                                 val current = viewModel.uiState.value
@@ -180,7 +180,7 @@ fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
 
 
                     } else {
-                        // STOP-FALL
+                        // Stop Button wird gedrückt
                         viewModel.onStartStopClicked()
 
                         // Vibrations-Loop beenden
@@ -257,7 +257,7 @@ fun SessionSelectionScreen(onSelected: (Int) -> Unit) {
             Button(
                 onClick = { onSelected(sessions[index]) },
                 modifier = Modifier
-                    .fillMaxWidth(0.8f)     // schmaler
+                    .fillMaxWidth(0.8f)
                     .padding(vertical = 4.dp)
             ) {
                 Text("Session ${sessions[index]}")
