@@ -14,6 +14,7 @@ class CsvLogger(
     private val buffer = mutableListOf<String>()
     private var headerWritten = false
 
+    //Funktion prüft, ob CSV-Datei Spaltennamen besitzt. Falls nicht, werden diese hinzugefügt
     suspend fun startLapIfNeeded() {
         withContext(Dispatchers.IO) {
             val file = context.getFileStreamPath(fileName)
@@ -22,7 +23,7 @@ class CsvLogger(
             if (!headerWritten) {
                 context.openFileOutput(fileName, Context.MODE_APPEND).use { out ->
                     out.write(
-                        "session,lap,t_seconds,heart_rate_bpm,acc_x,acc_y,acc_z,gyro_x,gyro_y,gyro_z,rot_x,rot_y,rot_z,rot_w\n".toByteArray()
+                        "session,lap,timestamp_ms,t_seconds,heart_rate_bpm,acc_x,acc_y,acc_z,gyro_x,gyro_y,gyro_z,rot_x,rot_y,rot_z,rot_w\n".toByteArray()
                     )
                 }
                 headerWritten = true
@@ -30,9 +31,11 @@ class CsvLogger(
         }
     }
 
+    //Funktion speichert Daten zwischen
     fun logSample(
         session: Int,
         lap: Int,
+        timestampMs: Long,
         tSeconds: Int,
         heartRateBpm: Int?,
         acc: Vec3?,
@@ -46,6 +49,7 @@ class CsvLogger(
         val line = listOf(
             sessionLabel,
             lap.toString(),
+            timestampMs.toString(),
             tSeconds.toString(),
             i(heartRateBpm),
             f(acc?.x), f(acc?.y), f(acc?.z),
@@ -55,6 +59,7 @@ class CsvLogger(
         buffer.add(line)
     }
 
+    //Funktion schreibt alle zwischengespeicherten Daten dauerhaft in CSV
     suspend fun flushLap() {
         if (buffer.isEmpty()) return
 
@@ -70,6 +75,7 @@ class CsvLogger(
         }
     }
 
+    //Löscht alle zwischengespeicherten Daten
     fun clear() {
         buffer.clear()
     }

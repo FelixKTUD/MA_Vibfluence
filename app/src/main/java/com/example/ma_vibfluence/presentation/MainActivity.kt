@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,24 +46,52 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+import com.samsung.android.service.health.tracking.ConnectionListener
+import com.samsung.android.service.health.tracking.HealthTrackerException
+import com.samsung.android.service.health.tracking.HealthTrackingService
+import com.samsung.android.service.health.tracking.data.HealthTrackerType
+
+
 
 class MainActivity : ComponentActivity() {
 
+
+    //CAPABILITY CHECK: Prüfen, ob Smartwatch Zugriff auf IBI-Daten hat
+    private val ibiSupportedState = mutableStateOf<Boolean?>(null)
+    //CAPABILITY CHECK
+    private val ibiCheckErrorState = mutableStateOf<String?>(null)
+
+    //CAPABILITY CHECK: Samsung Health Tracking Service
+    private var healthTrackingService: HealthTrackingService? = null
+
+    //CAPABILITY CHECK
     private val requestBodySensors =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) {
+                runIbiCapabilityCheck()
+            } else {
+                ibiCheckErrorState.value = "BODY_SENSORS permission denied"
+                ibiSupportedState.value = false
+            }
 
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
 
-
         super.onCreate(savedInstanceState)
 
-
+        //Display bleibt eingeschaltet
+        window.addFlags(
+            android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        )
+        //Prüft, ob Berechtigung zur Nutzung von Bodysensoren (Bewegungssensor, Gyroskop, Rotation) erteilt wurde
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.BODY_SENSORS)
             != PackageManager.PERMISSION_GRANTED
         ) {
             requestBodySensors.launch(Manifest.permission.BODY_SENSORS)
+        } else {
+            //CAPABILITY CHECK
+            runIbiCapabilityCheck()
         }
 
         setContent {
@@ -72,9 +101,78 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    //CAPABILITY CHECK
+    override fun onDestroy() {
+        super.onDestroy()
+
+        runCatching { healthTrackingService?.disconnectService() }
+        healthTrackingService = null
+    }
+
+    //CAPABILITY CHECK
+    private fun runIbiCapabilityCheck() {
+        ibiSupportedState.value = null
+        ibiCheckErrorState.value = null
+
+        val listener = object : ConnectionListener {
+            override fun onConnectionSuccess() {
+                try {
+                    val supported =
+                        healthTrackingService!!
+                            .getTrackingCapability()
+                            .supportHealthTrackerTypes
+
+                    val hasIbi = supported.contains(HealthTrackerType.HEART_RATE_CONTINUOUS)
+
+                    Log.d("IBI", "Supported trackers: $supported")
+                    Log.d("IBI", "HEART_RATE_CONTINUOUS supported=$hasIbi")
+
+                    ibiSupportedState.value = hasIbi
+                    Log.d("IBI", "ibiSupportedState=${ibiSupportedState.value}, error=${ibiCheckErrorState.value}")
+                } catch (t: Throwable) {
+                    ibiSupportedState.value = false
+                    ibiCheckErrorState.value = "Capability read failed: ${t.message}"
+                } finally {
+                    runCatching { healthTrackingService?.disconnectService() }
+                }
+            }
+            //CAPABILITY CHECK
+            override fun onConnectionEnded() {
+            }
+
+            //CAPABILITY CHECK
+            override fun onConnectionFailed(exception: HealthTrackerException) {
+                ibiSupportedState.value = false
+
+                if (exception.hasResolution()) {
+                    ibiCheckErrorState.value =
+                        "Samsung Health Platform missing/old. Prompting user to update..."
+
+                    runCatching { exception.resolve(this@MainActivity) }
+                        .onFailure { err ->
+                            ibiCheckErrorState.value =
+                                "Resolution failed: ${err.message}"
+                        }
+                } else {
+                    ibiCheckErrorState.value =
+                        "Connection failed: ${exception.errorCode} / ${exception.message}"
+                }
+            }
+        }
+
+        //CAPABILITY CHECK
+        healthTrackingService = HealthTrackingService(listener, this)
+        runCatching { healthTrackingService?.connectService() }
+            .onFailure { err ->
+                ibiSupportedState.value = false
+                ibiCheckErrorState.value = "connectService failed: ${err.message}"
+            }
+    }
 }
 
 
+
+//Haupt Composable der Wear-OS App
 @Composable
 fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
 
@@ -84,7 +182,7 @@ fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
     val vibrationJob = remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val activeVibrator = remember { mutableStateOf<Vibrator?>(null)}
 
-    // Wenn noch keine Session gewählt: Auswahl-Screen anzeigen und zurück
+    //Falls keine Sitzung ausgewählt wird, wird Session-Liste angezeigt
     if (uiState.session == null) {
         SessionSelectionScreen(
             onSelected = { session ->
@@ -95,101 +193,92 @@ fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
         return
     }
 
-
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF101010)),
         contentAlignment = Alignment.Center
     ) {
-        //zeit oben => am ende muss das nicht mehr angezeigt werden!
-//        Text(
-//            text = formattedTime,
-//            modifier = Modifier
-//                .align(Alignment.TopCenter)
-//                .padding(top = 12.dp)
-//        )
-
-
 
         Column(
             modifier = Modifier.align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
 
+            //Zeigt die aktuell gewählte Sitzung als Text an
             Text(text = "Session ${uiState.session}")
             Spacer(Modifier.height(4.dp))
 
+            //Zeigt die aktuelle Runde an
             Text(text = "${uiState.lap}. Runde")
             Spacer(Modifier.height(6.dp))
 
+            //Prüft, ob Sitzung abgeschlossen ist
             if (uiState.isSessionFinished) {
-                //nach runde 6
+
                 Button(onClick = {
-                    vibrateClick(context)       //vibration für buttonklick
-                    activeVibrator.value?.cancel()      //vibrationsmuster stoppen
-                    activeVibrator.value = null
+                    //Löst eine kurze haptische Rückmeldung aus
+                    vibrateClick(context)
+                    //activeVibrator.value?.cancel()
+                    //activeVibrator.value = null
+
+                    //Stoppt Sensor-Tracking und Logging
                     viewModel.onRestartClicked()
                                  },
+                    //Button wird mit "Neustart" beschriftet
                     modifier = Modifier.width(120.dp)) {
                     Text("Neustart")
                 }
             } else {
 
                 Button(onClick = {
-                    vibrateClick(context)       //vibration für buttonklick
-
-                    // Start Button wird gedrückt
+                    //Löst eine kurze haptische Rückmeldung aus
+                    vibrateClick(context)
+                    //Überprüft, ob aktuell keine Wiedergabe aktiv ist und zuvor eine gültige Sitzung ausgewählt wurde
                     if (!uiState.isPlaying && uiState.session != null) {
-
+                        //Die aktuell ausgewählte Session sowie Runde werden ausgelesen
                         val session = uiState.session!!
                         val lap = uiState.lap
-
+                        //Definiert eine sessionabhängige Verzögerungszeit in ms
                         val delayMs = when (session) {
-                            1 -> 7500L  //delay nach start bis vibrationsmuster startet für session 1
-                            2 -> 5500L  // für session 2
-                            3 -> 8850L  // für session 3
-                            4 -> 6000L  // für session 4
-                            else -> 6000L
+                            1 -> 7500L      //Verzögerung von 7500ms bis zum Start des Vibrationsmusters in Session 1
+                            2 -> 5500L      //Verzögerung von 5500ms bis zum Start des Vibrationsmusters in Session 2
+                            3 -> 8850L      //Verzörgerung von 8850ms bis zum Start des Vibrationsmusters in Session 3
+                            4 -> 6000L      //Verzögerung von 6000ms bis zum Start des Vibrationsmusters in Session 4
+                            else -> 6000L   //Stellt eine Verzögerung für unerwartete Werte dar
                         }
-                        val pauseBetweenPatternsMs = 11000L // Pause zwischen Wiederholungen
-
-                        // Runde starten
+                        //Definiert die Pause zwischen zwei aufeinanderfolgenden Vibrationsmustern
+                        val pauseBetweenPatternsMs = 11000L
+                        //Startet Sensor-Tracking und Logging
                         viewModel.onStartStopClicked()
-
-
-                        //vibrationsloop starten
+                        //Beendet gegebenenfalls eine zuvor laufendes Vibrationsmuster
                         vibrationJob.value?.cancel()
+                        //Startet neues Vibrationsmuster nach der zuvor festgelegten Verzögerung
                         vibrationJob.value = scope.launch {
-                            delay(delayMs) // delay zwischen 6000 und 8850 millis
-
+                            delay(delayMs)
+                            //Vibrationsmuster wird in Endlosschleife ausgeführt
                             while (true) {
                                 val current = viewModel.uiState.value
-
-                                // Abbruchbedingung
+                                //Beendet die Endlosschleife, sobald die Wiedergabe gestoppt wird oder sich die Runde ändert
                                 if (!current.isPlaying || current.lap != lap) break
-
+                                //Ermittelt das zur aktuellen Session und Runde passende Vibrationsmuster
                                 val pattern = patternForLap(session, lap)
+                                //Das ermittelte Vibrationsmuster wird abgespielt
                                 vibratePattern(context, pattern)
-
-                                // Wartezeit zwischen zwei Mustern
+                                //Pausiert die Routine um vorher festgelegte Zeit
                                 delay(pauseBetweenPatternsMs)
                             }
                         }
-
-
-
                     } else {
-                        // Stop Button wird gedrückt
+                        //Stoppt Sensor-Tracking und Logging
                         viewModel.onStartStopClicked()
 
-                        // Vibrations-Loop beenden
+                        //Beendet gegebenenfalls eine zuvor laufendes Vibrationsmuster
                         vibrationJob.value?.cancel()
                         vibrationJob.value = null
-//
                     }
-
                 }) {
+                    //Legt Button-Beschriftung anhand des UI-Zustands fest: isPlaying == true -> "Stop", isPlaying == false -> "Start"
                     Text(if (uiState.isPlaying) "Stop" else "Start")
                 }
             }
@@ -200,16 +289,7 @@ fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
     }
 
 
-
-fun formatMillis(millis: Long): String {
-            val totalSeconds = millis / 1000
-            val minutes = totalSeconds / 60
-            val seconds = totalSeconds % 60
-            val ms = millis % 1000
-            return String.format("%02d:%02d.%03d", minutes, seconds, ms)
-        }
-
-
+//Hilfsfunktion, die eine kurze haptische Rückmeldung auslöst
 fun vibrateClick(context: Context) {
     val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val vm = context.getSystemService(VibratorManager::class.java)
@@ -224,7 +304,7 @@ fun vibrateClick(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         vibrator.vibrate(
             VibrationEffect.createOneShot(
-                40L,                       // sehr kurz
+                40L,
                 VibrationEffect.DEFAULT_AMPLITUDE
             )
         )
@@ -235,6 +315,7 @@ fun vibrateClick(context: Context) {
 }
 
 
+//Stellt Sessions im Listenlayout dar
 @Composable
 fun SessionSelectionScreen(onSelected: (Int) -> Unit) {
 

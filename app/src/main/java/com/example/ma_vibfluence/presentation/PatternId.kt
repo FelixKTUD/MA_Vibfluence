@@ -9,8 +9,7 @@ import android.os.VibratorManager
 enum class PatternId { P1, P2, P3, P4, P5, P6 }
 
 
-  //Reihenfolge der Muster pro User (Counterbalancing)
-
+//Reihenfolge der Muster pro Session
 val PATTERN_ORDERS: Map<Int, List<PatternId>> = mapOf(
     1 to listOf(
         PatternId.P1,
@@ -46,11 +45,13 @@ val PATTERN_ORDERS: Map<Int, List<PatternId>> = mapOf(
     )
 )
 
+//Funktion, die je nach Session und Runde das passende Vibrationsmuster auswählt
 fun patternForLap(session: Int, lap: Int): PatternId {
     val order = PATTERN_ORDERS[session] ?: PATTERN_ORDERS.getValue(1)
     return order[(lap - 1).coerceIn(0, 5)]
 }
 
+//Funktion, die vordefinierte Vibrationsmuster auslöst
 fun vibratePattern(context: Context, patternId: PatternId) {
     val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         context.getSystemService(VibratorManager::class.java).defaultVibrator
@@ -58,50 +59,50 @@ fun vibratePattern(context: Context, patternId: PatternId) {
         @Suppress("DEPRECATION")
         context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
     }
-
+    //Prüft, ob Gerät über Vibrationshardware verfügt
     if (!vibrator.hasVibrator()) return
 
 
-    // Ab Android 8 (API 26): Timing + Amplitude pro Segment
+    //Definiert Dauer und Amplitude der einzelnen Segmente
     val (timings, amplitudes) = when (patternId) {
 
-        // P1: baseline -> keine vibration
+        //Vibrationsmuster 1: Baseline -> keine Vibration
         PatternId.P1 -> Pair(
             longArrayOf(0, 1000),
             intArrayOf(0, 0)
         )
 
-        // P2: lange durchgehende vibration
+        //Vibrationsmuster 2: lange kontinuierliche Vibration
         PatternId.P2 -> Pair(
             longArrayOf(0, 6150),
             intArrayOf(0, 255)
         )
 
-        // P3: kurze kontinuierliche vibration
+        //Vibrationsmuster 3: kurze periodische Vibrationen
         PatternId.P3 -> Pair(
             longArrayOf(0, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150, 150), //6150ms
             intArrayOf(0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255)
         )
 
-        // P4: w form
+        //Vibrationsmuster 4: V-Form Vibration
         PatternId.P4 -> Pair(
             longArrayOf(0, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 200, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 0, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 200, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200), //6120ms
             intArrayOf(0, 255, 0, 150, 0, 90, 0, 40, 0, 90, 0, 150, 0, 255, 0, 255, 0, 150, 0, 90, 0, 40, 0, 90, 0, 150, 0, 255, 0, 255, 0, 150, 0, 90, 0, 40, 0, 90, 0, 150, 0, 255, 0, 255, 0, 150, 0, 90, 0, 40, 0, 90, 0, 150, 0, 255)
         )
 
-        // P5: komplex
+        //Vibrationsmuster 5: komplexe Vibration
         PatternId.P5 -> Pair(
             longArrayOf(0, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5, 200, 5), //6150ms
             intArrayOf(0, 40, 0, 90, 0, 150, 0, 255, 0, 40, 0, 90, 0, 150, 0, 255, 0, 40, 0, 90, 0, 150, 0, 255, 0, 150, 0, 90, 0, 40, 0, 255, 0, 150, 0, 90, 0, 40, 0, 255, 0, 150, 0, 90, 0, 40, 0, 40, 0, 90, 0, 150, 0, 255, 0, 150, 0, 90, 0, 40, 0)
         )
 
-        // P6: baseline -> keine vibration
+        //Vibrationsmuster 6: Baseline -> keine Vibration
         PatternId.P6 -> Pair(
             longArrayOf(0, 1000),
             intArrayOf(0, 0)
         )
     }
-
+    //Basierend auf Zeit und Amplitude wird Vibration einmalig ausgelöst
     vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, -1))
 }
 

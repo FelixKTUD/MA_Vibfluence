@@ -4,10 +4,10 @@
     <selectionStates>
       <SelectionState runConfigName="app">
         <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2025-12-17T12:05:00.941183700Z">
+        <DropdownSelection timestamp="2026-01-07T16:52:53.753677300Z">
           <Target type="DEFAULT_BOOT">
             <handle>
-              <DeviceId pluginId="Default" identifier="serial=192.168.2.112:40597;connection=4d8299a6" />
+              <DeviceId pluginId="Default" identifier="serial=192.168.2.112:40737;connection=fe84af81" />
             </handle>
           </Target>
         </DropdownSelection>

@@ -11,14 +11,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import android.os.PowerManager
+import com.example.ma_vibfluence.presentation.data.IbiEventLogger
+import com.example.ma_vibfluence.presentation.sensors.IbiEvent
+import com.example.ma_vibfluence.presentation.sensors.IbiTracker
 
 
 data class PlayerUiState(
     val isPlaying: Boolean = false,
     val elapsedMillis: Long = 0L,
     val lap: Int = 1,
-    val session: Int? = null,   // am anfang noch nicht gewählt
+    val session: Int? = null,
     val isSessionFinished: Boolean = false
 )
 
@@ -39,9 +41,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private var samplerJob: kotlinx.coroutines.Job? = null
 
+    private val ibiTracker = IbiTracker(application.applicationContext)
+    private val ibiLogger = IbiEventLogger(application.applicationContext)
 
+
+    //Initialisierung der Stoppuhr, die im Hintergrund läuft
     init {
-        // Timer
         viewModelScope.launch {
             while (true) {
                 delay(10L)
@@ -57,20 +62,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    //Funktion startet oder stoppt Tracking und Logging
     fun onStartStopClicked() {
         val state = _uiState.value
-
         if (state.isPlaying) {
-            // Stop sensort tracking
+            //Stoppt Sensor Tracking
             stopTracking()
-
-
+            //Logdaten der aktuellen Runde werden abgespeichert
             viewModelScope.launch {
                 logger.flushLap()
             }
-
             lastTickMillis = null
-
+            //Prüft, ob maximale Rundenzahl erreicht ist
             if (state.lap >= 6) {
                 _uiState.update {
                     it.copy(
@@ -89,34 +92,33 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             }
-
         } else {
-            // Start
+            //Prüft, ob Bedinungen für Start gegeben sind
             if (!state.isSessionFinished && state.session != null) {
                 lapStartMillis = System.currentTimeMillis()
                 lastLoggedSecond = -1
-
-
 
                 _uiState.update { it.copy(isPlaying = true) }
                 lastTickMillis = lapStartMillis
 
                 viewModelScope.launch {
-                    logger.startLapIfNeeded() // sicherstellen dass header da ist
-                    startTracking() //dann samples erzeugen
-
+                    //Prüft, ob CSV Header vorhanden ist
+                    logger.startLapIfNeeded()
+                    //Startet Sensor Tracking
+                    startTracking()
                 }
-
-
-
-
             }
         }
     }
 
+    //Stoppt Tracking und löscht Logdaten aus vorheriger Session
     fun onRestartClicked() {
+        //Stoppt Sensor Tracking
+        stopTracking()
+
         _uiState.update {
             it.copy(
+                session = null,
                 isPlaying = false,
                 elapsedMillis = 0L,
                 lap = 1,
@@ -124,37 +126,71 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         lastTickMillis = null
+        lastLoggedSecond = -1
         logger.clear()
+        ibiLogger.clear()
     }
 
 
+    //Startet Sensoren
     private fun startTracking() {
-        // Sensoren starten
+        //Startet Bewegungssensoren
         motionTracker.start()
         viewModelScope.launch { runCatching { hrTracker.start() } }
-
+        //Stellt sicher, dass CSV-Header existieren
+        viewModelScope.launch {
+            logger.startLapIfNeeded()
+            ibiLogger.ensureHeader()
+        }
+        //Startet IBI Event Stream
+        ibiTracker.start { event: IbiEvent ->
+            val state = _uiState.value
+            val session = state.session ?: return@start
+            if (!state.isPlaying) return@start
+            val nowMs = event.timestampMs
+            val elapsedMs = nowMs - lapStartMillis
+            //IBI-Wert muss gültigen Wert annehmen
+            if (event.ibiMs != 0) {
+                ibiLogger.logIbi(
+                    session = session,
+                    lap = state.lap,
+                    timestampMs = nowMs,
+                    elapsedMs = elapsedMs,
+                    ibiMs = event.ibiMs,
+                    ibiStatus = event.status
+                )
+                //Logdaten der aktuellen Runde werden abgespeichert
+                viewModelScope.launch {
+                    ibiLogger.flush()
+                }
+            }
+        }
         samplerJob?.cancel()
         samplerJob = viewModelScope.launch {
             while (true) {
-                delay(250L)     //alle 250millisek wird geprüft ob neue sekunde ambricht
+                //Prüft alle 250ms, ob neue Sekunde anbricht
+                delay(250L)
 
                 val state = _uiState.value
                 if (!state.isPlaying) continue
                 val session = state.session ?: continue
 
+                //Berechnet die seit Rundenbeginn vergangene Zeit in Sekunden
                 val elapsedSec = ((System.currentTimeMillis() - lapStartMillis) / 1000).toInt()
+                //Verhindert mehrfaches Logging innerhalb einer Sekunde
                 if (elapsedSec == lastLoggedSecond) continue
-                lastLoggedSecond = elapsedSec       //einmal pro sekunde wird geloggt
+                lastLoggedSecond = elapsedSec
 
+                val nowMs = System.currentTimeMillis()
                 val bpm = hrTracker.getLatestBpm()
                 val acc = motionTracker.getLatestAcc()
                 val gyro = motionTracker.getLatestGyro()
                 val rot = motionTracker.getLatestRot()
-
-
+                //Schreibt Daten in CSV-Datei
                 logger.logSample(
                     session = state.session,
                     lap = state.lap,
+                    timestampMs = nowMs,
                     tSeconds = elapsedSec,
                     heartRateBpm = bpm,
                     acc = acc,
@@ -165,16 +201,28 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    //Stoppt Sensoren
     private fun stopTracking() {
-        //sensor tracking stoppen
+
         samplerJob?.cancel()
         samplerJob = null
 
+        //Stoppt Bewegungssensoren
         motionTracker.stop()
         viewModelScope.launch { runCatching { hrTracker.stop() } }
+
+        //Stoppt IBI Tracker
+        runCatching { ibiTracker.stop() }
+
+        //Speichert Daten der aktuellen Runde in CSV-Datei
+        viewModelScope.launch {
+            logger.flushLap()
+            ibiLogger.flush()
+        }
+
     }
 
-
+    //Funktion, welche die aktive Stizung festlegt
     fun selectSession(session: Int) {
         require(session in 1..4)
         _uiState.update {
@@ -189,6 +237,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         lastTickMillis = null
         lastLoggedSecond = -1
         logger.clear()
+        ibiLogger.clear()
     }
 
 }

@@ -19,18 +19,20 @@ class HeartRateTracker(context: Context) {
 
     private val callback = object : MeasureCallback {
 
+        //Teilt mit, ob Herzfreqzenz-Daten verfügbar sind oder nicht
         override fun onAvailabilityChanged(
             dataType: DeltaDataType<*, *>,
             availability: Availability
         ) {
             if (availability is DataTypeAvailability) {
-                // Wenn nicht verfügbar: Wert löschen
+                //Wenn nicht verfügbar, wird der Wert gelöscht
                 if (availability != DataTypeAvailability.AVAILABLE) {
                     latestBpm.set(null)
                 }
             }
         }
 
+        //Stellt den zuletzt bekannten Herzfrequenzwert bereit
         override fun onDataReceived(data: DataPointContainer) {
             val dp = data.getData(DataType.HEART_RATE_BPM).lastOrNull() ?: return
 
@@ -40,16 +42,19 @@ class HeartRateTracker(context: Context) {
         }
     }
 
+    //Startet die Herzfrequenzmessung über Health Service
     fun start() {
         latestBpm.set(null)
         measureClient.registerMeasureCallback(DataType.Companion.HEART_RATE_BPM, callback)
     }
 
+    //Beendet die Herzfrequenzmessung über Health Service
     suspend fun stop() {
         measureClient
             .unregisterMeasureCallbackAsync(DataType.Companion.HEART_RATE_BPM, callback)
             .await()
     }
 
+    //Gibt den zuletzt empfangenen Herzfrequenzwert zurück
     fun getLatestBpm(): Int? = latestBpm.get()
 }
