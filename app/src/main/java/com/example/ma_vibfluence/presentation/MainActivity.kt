@@ -51,10 +51,20 @@ import com.samsung.android.service.health.tracking.HealthTrackerException
 import com.samsung.android.service.health.tracking.HealthTrackingService
 import com.samsung.android.service.health.tracking.data.HealthTrackerType
 
+import androidx.activity.viewModels
 
 
 class MainActivity : ComponentActivity() {
 
+    override fun onResume() {
+        super.onResume()
+        Log.d("LIFECYCLE", "MainActivity resumed – sensors allowed")
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Log.d("LIFECYCLE", "MainActivity paused – sensors may be blocked")
+    }
 
     //CAPABILITY CHECK: Prüfen, ob Smartwatch Zugriff auf IBI-Daten hat
     private val ibiSupportedState = mutableStateOf<Boolean?>(null)
@@ -64,16 +74,48 @@ class MainActivity : ComponentActivity() {
     //CAPABILITY CHECK: Samsung Health Tracking Service
     private var healthTrackingService: HealthTrackingService? = null
 
+    private val playerViewModel: PlayerViewModel by viewModels()
+
+    private val requiredPermissions = buildList {
+        // API 36+ (Wear OS 6 / One UI 8 Watch): neue Health-Permission
+        if (Build.VERSION.SDK_INT >= 36) {
+            add("android.permission.health.READ_HEART_RATE")
+        } else {
+            add(Manifest.permission.BODY_SENSORS)
+        }
+
+        // kannst du drin lassen, falls du sie brauchst
+        add(Manifest.permission.ACTIVITY_RECOGNITION)
+    }
+
     //CAPABILITY CHECK
-    private val requestBodySensors =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) {
+//    private val requestBodySensors =
+//        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+//            if (granted) {
+//                runIbiCapabilityCheck()
+//            } else {
+//                ibiCheckErrorState.value = "BODY_SENSORS permission denied"
+//                ibiSupportedState.value = false
+//            }
+//
+//        }
+
+    private val requestPermissions =
+        registerForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()
+        ) { result ->
+            val heartPerm = if (Build.VERSION.SDK_INT >= 36)
+                "android.permission.health.READ_HEART_RATE"
+            else
+                Manifest.permission.BODY_SENSORS
+
+            val grantedHeart = result[heartPerm] == true
+
+            if (grantedHeart) {
                 runIbiCapabilityCheck()
             } else {
-                ibiCheckErrorState.value = "BODY_SENSORS permission denied"
-                ibiSupportedState.value = false
+                Log.e("PERM", "Heart permission denied: $heartPerm result=$result")
             }
-
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,12 +127,24 @@ class MainActivity : ComponentActivity() {
             android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         )
         //Prüft, ob Berechtigung zur Nutzung von Bodysensoren (Bewegungssensor, Gyroskop, Rotation) erteilt wurde
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BODY_SENSORS)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestBodySensors.launch(Manifest.permission.BODY_SENSORS)
+//        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BODY_SENSORS)
+//            != PackageManager.PERMISSION_GRANTED
+//        ) {
+//            requestBodySensors.launch(Manifest.permission.BODY_SENSORS)
+//        } else {
+//            //CAPABILITY CHECK
+//            runIbiCapabilityCheck()
+//        }
+
+        val missing = requiredPermissions.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+
+        playerViewModel.setBodySensorsPermissionGranted(missing.isEmpty())
+
+        if (missing.isNotEmpty()) {
+            requestPermissions.launch(missing.toTypedArray())
         } else {
-            //CAPABILITY CHECK
             runIbiCapabilityCheck()
         }
 
@@ -219,8 +273,7 @@ fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
                 Button(onClick = {
                     //Löst eine kurze haptische Rückmeldung aus
                     vibrateClick(context)
-                    //activeVibrator.value?.cancel()
-                    //activeVibrator.value = null
+
 
                     //Stoppt Sensor-Tracking und Logging
                     viewModel.onRestartClicked()
@@ -230,13 +283,13 @@ fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
                     Text("Neustart")
                 }
             } else {
-
+                //Start-Button
                 Button(onClick = {
                     //Löst eine kurze haptische Rückmeldung aus
                     vibrateClick(context)
                     //Überprüft, ob aktuell keine Wiedergabe aktiv ist und zuvor eine gültige Sitzung ausgewählt wurde
                     if (!uiState.isPlaying && uiState.session != null) {
-                        //Die aktuell ausgewählte Session sowie Runde werden ausgelesen
+
                         val session = uiState.session!!
                         val lap = uiState.lap
                         //Definiert eine sessionabhängige Verzögerungszeit in ms
@@ -247,16 +300,15 @@ fun WearMainScreen(viewModel: PlayerViewModel = viewModel()) {
                             4 -> 6000L      //Verzögerung von 6000ms bis zum Start des Vibrationsmusters in Session 4
                             else -> 6000L   //Stellt eine Verzögerung für unerwartete Werte dar
                         }
-                        //Definiert die Pause zwischen zwei aufeinanderfolgenden Vibrationsmustern
+
                         val pauseBetweenPatternsMs = 11000L
                         //Startet Sensor-Tracking und Logging
                         viewModel.onStartStopClicked()
-                        //Beendet gegebenenfalls eine zuvor laufendes Vibrationsmuster
+
                         vibrationJob.value?.cancel()
-                        //Startet neues Vibrationsmuster nach der zuvor festgelegten Verzögerung
                         vibrationJob.value = scope.launch {
                             delay(delayMs)
-                            //Vibrationsmuster wird in Endlosschleife ausgeführt
+
                             while (true) {
                                 val current = viewModel.uiState.value
                                 //Beendet die Endlosschleife, sobald die Wiedergabe gestoppt wird oder sich die Runde ändert

@@ -1,6 +1,7 @@
 package com.example.ma_vibfluence.presentation
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ma_vibfluence.presentation.data.CsvLogger
@@ -14,6 +15,10 @@ import kotlinx.coroutines.launch
 import com.example.ma_vibfluence.presentation.data.IbiEventLogger
 import com.example.ma_vibfluence.presentation.sensors.IbiEvent
 import com.example.ma_vibfluence.presentation.sensors.IbiTracker
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 
 
 data class PlayerUiState(
@@ -43,6 +48,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     private val ibiTracker = IbiTracker(application.applicationContext)
     private val ibiLogger = IbiEventLogger(application.applicationContext)
+
+    private var hasBodySensorsPermission: Boolean = false
 
 
     //Initialisierung der Stoppuhr, die im Hintergrund läuft
@@ -134,6 +141,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     //Startet Sensoren
     private fun startTracking() {
+
+        val ctx = getApplication<Application>()
+
+        val heartPerm = if (Build.VERSION.SDK_INT >= 36)
+            "android.permission.health.READ_HEART_RATE"
+        else
+            Manifest.permission.BODY_SENSORS
+
+        val hasHeartPermission =
+            ContextCompat.checkSelfPermission(ctx, heartPerm) == PackageManager.PERMISSION_GRANTED
+
+        if (!hasHeartPermission) {
+            android.util.Log.e("TRACKING", "Heart permission missing ($heartPerm) – abort startTracking()")
+            return
+        }
+
         //Startet Bewegungssensoren
         motionTracker.start()
         viewModelScope.launch { runCatching { hrTracker.start() } }
@@ -238,6 +261,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         lastLoggedSecond = -1
         logger.clear()
         ibiLogger.clear()
+    }
+
+
+    fun setBodySensorsPermissionGranted(granted: Boolean) {
+        hasBodySensorsPermission = granted
     }
 
 }
