@@ -1,7 +1,3 @@
-/* While this template provides a good starting point for using Wear Compose, you can always
- * take a look at https://github.com/android/wear-os-samples/tree/main/ComposeStarter to find the
- * most up to date changes to the libraries and their usages.
- */
 
 package com.example.ma_vibfluence.presentation
 
@@ -84,22 +80,12 @@ class MainActivity : ComponentActivity() {
             add(Manifest.permission.BODY_SENSORS)
         }
 
-        // kannst du drin lassen, falls du sie brauchst
         add(Manifest.permission.ACTIVITY_RECOGNITION)
     }
 
-    //CAPABILITY CHECK
-//    private val requestBodySensors =
-//        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-//            if (granted) {
-//                runIbiCapabilityCheck()
-//            } else {
-//                ibiCheckErrorState.value = "BODY_SENSORS permission denied"
-//                ibiSupportedState.value = false
-//            }
-//
-//        }
 
+
+    //Permission Request
     private val requestPermissions =
         registerForActivityResult(
             ActivityResultContracts.RequestMultiplePermissions()
@@ -126,15 +112,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(
             android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         )
-        //Prüft, ob Berechtigung zur Nutzung von Bodysensoren (Bewegungssensor, Gyroskop, Rotation) erteilt wurde
-//        if (ContextCompat.checkSelfPermission(this, Manifest.permission.BODY_SENSORS)
-//            != PackageManager.PERMISSION_GRANTED
-//        ) {
-//            requestBodySensors.launch(Manifest.permission.BODY_SENSORS)
-//        } else {
-//            //CAPABILITY CHECK
-//            runIbiCapabilityCheck()
-//        }
+
 
         val missing = requiredPermissions.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
@@ -155,7 +133,7 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    //CAPABILITY CHECK
+
     override fun onDestroy() {
         super.onDestroy()
 
@@ -367,7 +345,7 @@ fun vibrateClick(context: Context) {
 }
 
 
-//Stellt Sessions im Listenlayout dar
+//Präsentiert Sessions im Listenlayout
 @Composable
 fun SessionSelectionScreen(onSelected: (Int) -> Unit) {
 

@@ -21,14 +21,7 @@ class IbiTracker(private val context: Context) {
     private val connectionListener = object : ConnectionListener {
         //Funktion wird aufgerufen, wenn die Verbindung zum Samsung Health Service erfolgreich hergestellt wurde
         override fun onConnectionSuccess() {
-//            try {
-//                tracker = service!!.getHealthTracker(HealthTrackerType.HEART_RATE_CONTINUOUS)        //HEART_RATE_CONTINUOUS
-//                tracker!!.setEventListener(eventListener)
-//                Log.d("IBI", "Samsung service connected. Creating HEART_RATE_CONTINUOUS tracker…")
-//            } catch (t: Throwable) {
-//                Log.e("IBI", "Tracker init failed: ${t.message}", t)
-//            }
-//        }
+
             try {
                 tracker = service!!.getHealthTracker(
                     HealthTrackerType.HEART_RATE_CONTINUOUS
